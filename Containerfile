@@ -1,13 +1,13 @@
 # =============================================================================
-# llama-server-docker — Minimal CPU-only llama.cpp server container
-# https://github.com/karthik-sivadas/llama-server-docker
+# llama-server-podman — Minimal CPU-only llama.cpp server container
+# https://github.com/karthik-sivadas/llama-server-podman
 # =============================================================================
 #
 # Builds the llama-server binary from source with static linking.
-# No GPU dependencies. Runs anywhere containers run.
+# No GPU dependencies. No daemon. Rootless by default.
 #
 # Build:  podman build -t llama-server .
-# Run:    podman run -v ./models:/models -p 8080:8080 llama-server \
+# Run:    podman run -v ./models:/models:Z -p 8080:8080 llama-server \
 #           --model /models/your-model.gguf
 #
 # =============================================================================
@@ -39,9 +39,9 @@ RUN cmake -B build \
 # --- Runtime stage: minimal image ---
 FROM docker.io/library/ubuntu:24.04
 
-LABEL org.opencontainers.image.title="llama-server-docker"
-LABEL org.opencontainers.image.description="Minimal CPU-only llama.cpp inference server"
-LABEL org.opencontainers.image.source="https://github.com/karthik-sivadas/llama-server-docker"
+LABEL org.opencontainers.image.title="llama-server-podman"
+LABEL org.opencontainers.image.description="Minimal CPU-only llama.cpp inference server — daemonless, rootless"
+LABEL org.opencontainers.image.source="https://github.com/karthik-sivadas/llama-server-podman"
 LABEL org.opencontainers.image.licenses="MIT"
 
 RUN apt-get update && apt-get install -y --no-install-recommends \

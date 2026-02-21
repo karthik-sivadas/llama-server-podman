@@ -66,7 +66,7 @@ spec:
               mountPath: /scripts
       containers:
         - name: llama-server
-          image: ghcr.io/karthik-sivadas/llama-server-docker:latest
+          image: ghcr.io/karthik-sivadas/llama-server-podman:latest
           args:
             - "--model"
             - "/models/Qwen3-4B-Q4_K_M.gguf"

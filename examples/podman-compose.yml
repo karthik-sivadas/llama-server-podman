@@ -1,4 +1,4 @@
-# Example: Run llama-server with Qwen3-4B
+# Example: Run llama-server with Qwen3-4B via podman-compose
 #
 # 1. Download a model:
 #    mkdir -p models
@@ -6,22 +6,28 @@
 #      https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf
 #
 # 2. Start:
-#    docker compose up -d
+#    podman-compose up -d
 #
 # 3. Test:
 #    curl http://localhost:8080/v1/chat/completions \
 #      -H "Content-Type: application/json" \
 #      -d '{"messages":[{"role":"user","content":"Hello!"}]}'
+#
+# Alternatively, without compose:
+#    podman run -d --name llama \
+#      -v ./models:/models:Z -p 8080:8080 \
+#      ghcr.io/karthik-sivadas/llama-server-podman:latest \
+#      --model /models/Qwen3-4B-Q4_K_M.gguf --ctx-size 32768 --flash-attn on --threads 4
 
 services:
   llama-server:
-    image: ghcr.io/karthik-sivadas/llama-server-docker:latest
+    image: ghcr.io/karthik-sivadas/llama-server-podman:latest
     # Or build locally:
     # build: ..
     ports:
       - "8080:8080"
     volumes:
-      - ./models:/models:ro
+      - ./models:/models:Z  # :Z for SELinux relabeling (Podman on Fedora/RHEL)
     command:
       - "--model"
       - "/models/Qwen3-4B-Q4_K_M.gguf"
@@ -43,13 +49,3 @@ services:
       - "512"
       - "--cont-batching"
       - "--metrics"
-    deploy:
-      resources:
-        limits:
-          memory: 5G
-    healthcheck:
-      test: ["CMD-SHELL", "wget -q --spider http://localhost:8080/health || exit 1"]
-      interval: 30s
-      timeout: 5s
-      start_period: 30s
-      retries: 3
