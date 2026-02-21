@@ -1,0 +1,55 @@
+# Example: Run llama-server with Qwen3-4B
+#
+# 1. Download a model:
+#    mkdir -p models
+#    curl -L -o models/Qwen3-4B-Q4_K_M.gguf \
+#      https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf
+#
+# 2. Start:
+#    docker compose up -d
+#
+# 3. Test:
+#    curl http://localhost:8080/v1/chat/completions \
+#      -H "Content-Type: application/json" \
+#      -d '{"messages":[{"role":"user","content":"Hello!"}]}'
+
+services:
+  llama-server:
+    image: ghcr.io/karthik-sivadas/llama-server-docker:latest
+    # Or build locally:
+    # build: ..
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./models:/models:ro
+    command:
+      - "--model"
+      - "/models/Qwen3-4B-Q4_K_M.gguf"
+      - "--host"
+      - "0.0.0.0"
+      - "--port"
+      - "8080"
+      - "--ctx-size"
+      - "32768"
+      - "--flash-attn"
+      - "on"
+      - "--cache-type-k"
+      - "q8_0"
+      - "--cache-type-v"
+      - "q4_0"
+      - "--threads"
+      - "4"
+      - "--batch-size"
+      - "512"
+      - "--cont-batching"
+      - "--metrics"
+    deploy:
+      resources:
+        limits:
+          memory: 5G
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:8080/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3

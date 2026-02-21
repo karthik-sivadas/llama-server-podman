@@ -1,0 +1,133 @@
+# Example: Deploy llama-server on Kubernetes
+#
+# Prerequisites:
+#   - A PVC with your GGUF model file
+#   - Or use the init container pattern to download on startup
+#
+# Apply:
+#   kubectl apply -f kubernetes.yaml
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: llm-download-script
+data:
+  download.sh: |
+    #!/bin/sh
+    MODEL_PATH="/models/Qwen3-4B-Q4_K_M.gguf"
+    MODEL_URL="https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf"
+    if [ -f "$MODEL_PATH" ]; then
+        echo "Model already exists ($(du -h "$MODEL_PATH" | cut -f1))"
+        exit 0
+    fi
+    echo "Downloading model (~2.5GB)..."
+    wget -q --show-progress -O "${MODEL_PATH}.tmp" "$MODEL_URL" \
+      && mv "${MODEL_PATH}.tmp" "$MODEL_PATH" \
+      && echo "Done: $(du -h "$MODEL_PATH" | cut -f1)" \
+      || { echo "Download failed"; rm -f "${MODEL_PATH}.tmp"; exit 1; }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: llm-models
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llm-server
+  labels:
+    app: llm-server
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: llm-server
+  strategy:
+    type: Recreate  # Only one pod can mount RWO PVC
+  template:
+    metadata:
+      labels:
+        app: llm-server
+    spec:
+      initContainers:
+        - name: model-downloader
+          image: docker.io/busybox:latest
+          command: ["sh", "/scripts/download.sh"]
+          volumeMounts:
+            - name: models
+              mountPath: /models
+            - name: scripts
+              mountPath: /scripts
+      containers:
+        - name: llama-server
+          image: ghcr.io/karthik-sivadas/llama-server-docker:latest
+          args:
+            - "--model"
+            - "/models/Qwen3-4B-Q4_K_M.gguf"
+            - "--host"
+            - "0.0.0.0"
+            - "--port"
+            - "8080"
+            - "--ctx-size"
+            - "32768"
+            - "--flash-attn"
+            - "on"
+            - "--cache-type-k"
+            - "q8_0"
+            - "--cache-type-v"
+            - "q4_0"
+            - "--threads"
+            - "4"
+            - "--batch-size"
+            - "512"
+            - "--cont-batching"
+            - "--metrics"
+          ports:
+            - containerPort: 8080
+          volumeMounts:
+            - name: models
+              mountPath: /models
+          resources:
+            requests:
+              memory: "3Gi"
+              cpu: "1000m"
+            limits:
+              memory: "5Gi"
+              cpu: "4000m"
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 30
+            periodSeconds: 30
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: llm-models
+        - name: scripts
+          configMap:
+            name: llm-download-script
+            defaultMode: 0755
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: llm-server
+spec:
+  selector:
+    app: llm-server
+  ports:
+    - port: 8080
+      targetPort: 8080
